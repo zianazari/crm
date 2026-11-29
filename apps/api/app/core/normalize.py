@@ -35,3 +35,65 @@ def normalize_email(value: str) -> str | None:
 def normalize_otp_code(value: str) -> str:
     """Keeps leading zeros and accepts Persian digits: «۰۱۲۳۴» → ``"01234"``."""
     return re.sub(r"\s", "", to_ascii_digits(value))
+
+
+_LETTERS = str.maketrans(
+    {
+        "ي": "ی",
+        "ى": "ی",
+        "ئ": "ی",
+        "ك": "ک",
+        "ۀ": "ه",
+        "ة": "ه",
+        "أ": "ا",
+        "إ": "ا",
+        "آ": "ا",
+        "ؤ": "و",
+    }
+)
+# Diacritics, tatweel and zero-width characters do not change a name.
+_MARKS_RE = re.compile(r"[ً-ٰٟـ​-‏⁠﻿]")
+# Titles and legal forms that say nothing about which person or company it is.
+_NAME_NOISE = {
+    "شرکت",
+    "گروه",
+    "موسسه",
+    "مؤسسه",
+    "هلدینگ",
+    "سهامی",
+    "خاص",
+    "عام",
+    "مسئولیت",
+    "محدود",
+    "تعاونی",
+    "آقای",
+    "اقای",
+    "خانم",
+    "دکتر",
+    "مهندس",
+    "co",
+    "company",
+    "ltd",
+    "inc",
+    "llc",
+    "group",
+    "mr",
+    "mrs",
+    "ms",
+    "dr",
+}
+
+
+def normalize_text(value: str) -> str:
+    """Folds Arabic and Persian letter variants, digits, case and spacing, so «علی رضائی»
+    and «علي  رضایی» compare equal."""
+    text = _MARKS_RE.sub("", to_ascii_digits(value).translate(_LETTERS)).lower()
+    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+
+
+def name_key(value: str) -> str:
+    """A person's or organization's name for similarity matching: normalized text
+    without titles and legal forms («شرکت راهبرد نوین» → «راهبرد نوین»)."""
+    words = normalize_text(value).split()
+    kept = [w for w in words if w not in _NAME_NOISE]
+    return " ".join(kept or words)

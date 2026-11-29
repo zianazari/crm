@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { DuplicateAlert } from "@/components/crm/duplicate-alert";
 import { Field } from "@/components/crm/bits";
 import { OrganizationPicker } from "@/components/crm/organization-picker";
+import { SimilarRecords } from "@/components/crm/similar-records";
 import { TagPicker } from "@/components/crm/tag-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -153,6 +154,7 @@ export function CustomerFormDialog({ customer, trigger }: { customer?: CustomerF
               value={values.full_name}
               onChange={(e) => set("full_name", e.target.value)}
             />
+            <SimilarRecords kind="person" name={values.full_name} excludeId={customer?.id} />
           </Field>
           <Field label="موبایل" htmlFor="c-mobile">
             <Input

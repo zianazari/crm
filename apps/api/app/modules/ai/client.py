@@ -66,3 +66,51 @@ def set_chat(fn: ChatFn) -> None:
 
 def enabled() -> bool:
     return bool(get_settings().ai_url)
+
+
+# -- embeddings ---------------------------------------------------------------------------
+
+EMBED_DIMS = 1024  # bge-m3; the search_documents column has this size
+
+EmbedFn = Callable[[list[str]], list[list[float]]]
+
+
+def ollama_embed(texts: list[str]) -> list[list[float]]:
+    """One vector per text, in order (Ollama ``/api/embed``)."""
+    settings = get_settings()
+    if not settings.embed_url:
+        raise AiError("مدل embedding پیکربندی نشده است.")
+    try:
+        response = httpx.post(
+            f"{settings.embed_url.rstrip('/')}/api/embed",
+            json={"model": settings.embed_model, "input": texts, "truncate": True},
+            timeout=settings.embed_timeout_seconds,
+        )
+        response.raise_for_status()
+        vectors = response.json()["embeddings"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise AiError(f"embedding انجام نشد ({type(exc).__name__}).") from exc
+    if (
+        not isinstance(vectors, list)
+        or len(vectors) != len(texts)
+        or any(len(v) != EMBED_DIMS for v in vectors)
+    ):
+        raise AiError(f"مدل embedding باید {EMBED_DIMS} بعد برگرداند.")
+    return [[float(x) for x in v] for v in vectors]
+
+
+_embed: EmbedFn = ollama_embed
+
+
+def get_embed() -> EmbedFn:
+    return _embed
+
+
+def set_embed(fn: EmbedFn) -> None:
+    """For tests."""
+    global _embed
+    _embed = fn
+
+
+def embeddings_enabled() -> bool:
+    return bool(get_settings().embed_url)

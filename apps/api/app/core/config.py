@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     ai_url: str | None = None
     ai_model: str = "qwen2.5:7b-instruct"
     ai_timeout_seconds: float = 180
+    # Embedding model (Ollama API) for semantic search and similar names. Runs well on
+    # CPU. Unset means search is lexical only. Must produce 1024-dimension vectors.
+    embed_url: str | None = None
+    embed_model: str = "bge-m3"
+    embed_timeout_seconds: float = 30
 
     @property
     def is_development(self) -> bool:

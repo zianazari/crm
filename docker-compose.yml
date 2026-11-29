@@ -4,7 +4,9 @@ name: crm
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # postgres:17-alpine plus pgvector (semantic search)
+    build: ./tools/postgres
+    image: crm-postgres:dev
     environment:
       POSTGRES_USER: crm
       POSTGRES_PASSWORD: crm

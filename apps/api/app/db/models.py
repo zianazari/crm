@@ -13,6 +13,7 @@ from app.modules.messaging import models as messaging_models
 from app.modules.notifications import models as notifications_models
 from app.modules.portal import models as portal_models
 from app.modules.sales import models as sales_models
+from app.modules.search import models as search_models
 from app.modules.tickets import models as tickets_models
 
 __all__ = [
@@ -29,5 +30,6 @@ __all__ = [
     "notifications_models",
     "portal_models",
     "sales_models",
+    "search_models",
     "tickets_models",
 ]

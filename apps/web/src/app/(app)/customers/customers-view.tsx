@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Building2, Plus, X } from "lucide-react";
 
 import { LimitedMark, Owner } from "@/components/crm/bits";
 import { CustomerFormDialog } from "@/components/crm/customer-form-dialog";
@@ -22,13 +22,24 @@ const COLUMNS = 6;
 
 export function CustomersView() {
   const router = useRouter();
+  // Opened from a search result for an organization: its people.
+  const organizationId = useSearchParams().get("organization") ?? "";
   const [q, setQ] = useState("");
   const [tagId, setTagId] = useState("");
   const [mine, setMine] = useState(false);
   const [page, setPage] = useState(1);
   const search = useDebounced(q.trim());
   const { data: tags = [] } = useTags();
-  const { data, isPending, isError, error } = useCustomers({ q: search, tag_id: tagId, mine, page });
+  const { data, isPending, isError, error } = useCustomers({
+    q: search,
+    tag_id: tagId,
+    mine,
+    page,
+    organization_id: organizationId || undefined,
+  });
+  const organizationName = data?.items
+    .flatMap((c) => (c.access === "full" ? c.organizations : []))
+    .find((m) => m.organization.id === organizationId)?.organization.name;
 
   const resetPage = <T,>(setter: (v: T) => void) => (v: T) => {
     setter(v);
@@ -71,6 +82,13 @@ export function CustomersView() {
           >
             فقط موارد من
           </Button>
+          {organizationId ? (
+            <Button variant="secondary" onClick={() => router.replace("/customers")} aria-label="حذف فیلتر سازمان">
+              <Building2 aria-hidden />
+              {organizationName ?? "سازمان انتخاب‌شده"}
+              <X aria-hidden />
+            </Button>
+          ) : null}
         </div>
 
         <Table>

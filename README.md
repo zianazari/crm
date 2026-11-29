@@ -26,6 +26,7 @@ Dark theme:
 - **Leads, customers and organizations**, with duplicate detection and lead-to-customer conversion.
 - **Deals**: a drag-and-drop pipeline board, final outcome, payments and outstanding balance.
 - **Activities**: day, week and month calendar, notes and a follow-up timeline on every record.
+- **Search**: one box in the header finds people, organizations, deals, tickets and notes by spelling-tolerant name, by text, by exact mobile or email, and, with an embedding model, by meaning («مشتریانی که از قیمت گله داشتند»). New people and organizations show existing records with a similar name as you type.
 - **Overview and reports**: sales, receipts, pipeline by stage, source and team performance, each with a table view.
 - **Campaigns** by SMS and email: chosen or filtered audiences, count and cost preview, test send, scheduling, throttled delivery within allowed hours, per-recipient results, suppression list and an unsubscribe link in every message.
 - **Customer portal** (`/portal`): customers open and follow support tickets. Staff answer them in **Tickets** with public replies, internal notes, status and assignment. An optional **reply assistant** on a self-hosted model summarizes the conversation and drafts a reply that staff edit before sending.
@@ -61,7 +62,7 @@ The system is three processes built from two images, plus three stateful service
 | **web** (`apps/web`) | Next.js 16 app router, shadcn/ui on Base UI, Tailwind CSS v4, TanStack Query. Renders the staff app, the customer portal (`/portal`) and booking pages (`/book/...`). It rewrites `/api/*` to the API, so the browser only talks to one origin and auth cookies stay first-party. |
 | **api** (`apps/api`) | FastAPI with SQLAlchemy 2 and Alembic. Stateless; any number can run. Handles every request and writes all side effects (messages, automation events) into Postgres in the same transaction as the change. |
 | **worker** (`app/worker.py`) | One process, several loops: the outbox publisher, the RabbitMQ consumer that actually sends SMS/email, the reminder and daily-digest scheduler (30 s), the automation engine (3 s) and the campaign dispatcher (5 s). Safe to run more than one. |
-| **PostgreSQL** | The source of truth: every record, the outbox, automation events and the audit log. Booking overlaps are prevented by a `btree_gist` exclusion constraint. |
+| **PostgreSQL** | The source of truth: every record, the outbox, automation events and the audit log. Booking overlaps are prevented by a `btree_gist` exclusion constraint. Built from `tools/postgres`: the official Alpine image plus pgvector. |
 | **Redis** | Short-lived state: one-time code challenges, rate limits and cooldowns, per-user daily send caps, and verified-visitor markers for the portal and booking links. |
 | **RabbitMQ** | Delivery queues for outgoing messages, with per-message retry backoff and a dead-letter queue. |
 
@@ -83,6 +84,8 @@ The system is three processes built from two images, plus three stateful service
 | `notifications` | In-app notifications, reminders, daily digest |
 | `tickets`, `portal` | Customer support tickets and the customer portal |
 | `reports` | Overview and report aggregates, scoped to what the viewer may see |
+| `search` | Search index, global search and similar-name hints |
+| `ai` | Client for self-hosted models (Ollama API): chat for the ticket assistant, embeddings for search |
 | `audit` | Append-only audit log of sensitive actions |
 
 Shared code lives in `app/core` (settings, Redis client, Jalali dates, phone and email normalization) and `app/db` (engine, session, base models).
@@ -120,6 +123,8 @@ The response to a code request is the same whether or not the account exists. Wr
 **Booking.** A staff member sends a booking link from a customer record. The public page lists free slots computed from working hours, meeting types, time off and existing activities. The visitor confirms with a one-time code (audience `booking`); the API then creates the meeting under a per-calendar advisory lock, and the database's exclusion constraint guarantees no double booking even across API instances.
 
 **Ticket assistant (optional).** Staff press «خلاصه و پیش‌نویس» on a ticket; the API stores a pending request in `ticket_assists`. The worker's assist loop claims it, reads the conversation, calls the self-hosted model (Ollama API, JSON-schema output) outside any database transaction and stores a summary and a draft. The page polls until it is ready; «استفاده در پاسخ» copies the draft into the reply box. The model never writes to the ticket or the customer, customer text is passed as data rather than instructions, and a suggestion is marked out of date when new messages arrive. It is off unless `CRM_AI_URL` is set.
+
+**Search index.** The worker's search loop keeps `search_documents` in step with customers, leads, organizations, deals, tickets and notes. Each document stores its owners, so search applies the same access rule as the records themselves. A document is rebuilt when the record or anything its text depends on changes (a customer's organization, a note's parent). Vectors are recomputed only when the text changes, and documents of archived or deleted records are swept every minute. Names match by trigrams of a normalized form: Arabic/Persian letter variants, digits, titles and legal forms are folded, so «شرکت راهبرد‌نوین» ≈ «راهبرد نوین». With `CRM_EMBED_URL` set, documents also get bge-m3 vectors (pgvector, HNSW), and the API embeds the query to add results by meaning. Without it, or if the model is down, search stays lexical.
 
 **Reminders and digest.** The scheduler loop turns due activities into in-app notifications and builds each user's daily digest; the web app polls for new notifications.
 
@@ -180,6 +185,18 @@ CRM_AI_MODEL=qwen2.5:7b-instruct
 ```
 
 A 7B model needs about 8 GB of RAM and is much faster with a GPU or Apple silicon. Small models (1–3B) run anywhere but write noticeably weaker Persian.
+
+### Semantic search (optional)
+
+Lexical search always works. For search by meaning, run an embedding model; it is fast enough on CPU:
+
+```bash
+docker compose exec ollama ollama pull bge-m3      # about 1.2 GB
+# in apps/api/.env, for the API and the worker:
+CRM_EMBED_URL=http://localhost:11434
+```
+
+The worker indexes existing records on its own after start.
 
 ### SMS and email in development
 
