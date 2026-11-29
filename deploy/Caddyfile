@@ -27,6 +27,13 @@
 	reverse_proxy mailpit:8025
 }
 
+{$CRM_HOST}:11434 {
+	basic_auth {
+		{$ADMIN_USER} {$ADMIN_HASH}
+	}
+	reverse_proxy ollama:11434
+}
+
 {$CRM_HOST}:8030 {
 	basic_auth {
 		{$ADMIN_USER} {$ADMIN_HASH}

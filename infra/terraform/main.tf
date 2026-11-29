@@ -61,7 +61,7 @@ resource "google_compute_firewall" "admin" {
   target_tags   = ["crm"]
   allow {
     protocol = "tcp"
-    ports    = ["8000", "15672", "8025", "8030", "5672", "5432", "6379"]
+    ports    = ["8000", "15672", "8025", "8030", "11434", "5672", "5432", "6379"]
   }
 }
 
@@ -132,8 +132,11 @@ locals {
     RABBITMQ_PASSWORD      = random_password.rabbitmq.result
     REDIS_PASSWORD         = random_password.redis.result
     ADMIN_PASSWORD         = random_password.admin.result
-    }, var.demo ? {
-    COMPOSE_PROFILES     = "demo"
+    COMPOSE_PROFILES       = join(",", compact([var.demo ? "demo" : "", var.semantic_search ? "search" : ""]))
+    }, var.semantic_search ? {
+    CRM_EMBED_URL   = "http://ollama:11434"
+    CRM_EMBED_MODEL = "bge-m3"
+    } : {}, var.demo ? {
     CRM_DEMO_SIMULATORS  = "true"
     CRM_SMS_SINK_URL     = "http://sms-sink:8030"
     CRM_SMS_CALLBACK_URL = "http://api:8000/webhooks/sms"

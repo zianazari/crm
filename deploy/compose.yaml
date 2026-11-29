@@ -16,8 +16,8 @@ services:
     image: caddy:2.8-alpine
     restart: unless-stopped
     # 443 the CRM; the rest are the admin ports (the firewall limits them to admin_cidrs):
-    # 8000 API, 15672 RabbitMQ, 8025 Mailpit, 8030 SMS simulator.
-    ports: ["80:80", "443:443", "8000:8000", "15672:15672", "8025:8025", "8030:8030"]
+    # 8000 API, 15672 RabbitMQ, 8025 Mailpit, 8030 SMS simulator, 11434 Ollama.
+    ports: ["80:80", "443:443", "8000:8000", "15672:15672", "8025:8025", "8030:8030", "11434:11434"]
     environment:
       CRM_HOST: ${CRM_HOST}
       ADMIN_USER: admin
@@ -101,7 +101,25 @@ services:
     environment:
       SMS_SINK_WEBHOOK_SECRET: ${CRM_SMS_WEBHOOK_SECRET}
 
+  # Search by meaning (COMPOSE_PROFILES includes "search"): the embedding model for
+  # CRM_EMBED_URL. startup.sh pulls CRM_EMBED_MODEL into the volume on first boot.
+  ollama:
+    image: ollama/ollama:0.12.3
+    restart: unless-stopped
+    profiles: [search]
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"  # stay loaded: a cold start adds seconds to a search
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "2"
+    mem_limit: 3g
+    volumes: [ollama-data:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      retries: 10
+
 volumes:
+  ollama-data:
   caddy-data:
   postgres-data:
   redis-data:
