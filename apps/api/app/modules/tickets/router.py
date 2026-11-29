@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ColumnElement, or_, select
 
+from app.modules.ai import client as ai
 from app.modules.audit.service import audit
 from app.modules.auth.deps import DbDep, client_ip, require_csrf
 from app.modules.crm.common import NOT_FOUND, ScopeDep, paginate, require_sales_access
@@ -17,8 +18,14 @@ from app.modules.crm.schemas import Page, UserRef
 from app.modules.identity.models import User
 from app.modules.notifications.models import NotificationKind
 from app.modules.notifications.service import fa, notify
-from app.modules.tickets import service
-from app.modules.tickets.models import Ticket, TicketMessage, TicketStatus
+from app.modules.tickets import assist, service
+from app.modules.tickets.models import (
+    AssistStatus,
+    Ticket,
+    TicketAssist,
+    TicketMessage,
+    TicketStatus,
+)
 
 router = APIRouter(
     prefix="/tickets",
@@ -274,3 +281,46 @@ def assign(
         )
     db.commit()
     return _detail(db, scope, ticket)
+
+
+class AssistOut(BaseModel):
+    enabled: bool
+    status: AssistStatus | None = None
+    summary: str | None = None
+    draft: str | None = None
+    error: str | None = None
+    # The ticket changed after the suggestion was requested.
+    stale: bool = False
+    finished_at: datetime | None = None
+
+
+def _assist_out(ticket: Ticket, row: TicketAssist | None) -> AssistOut:
+    if row is None:
+        return AssistOut(enabled=ai.enabled())
+    return AssistOut(
+        enabled=ai.enabled(),
+        status=row.status,
+        summary=row.summary,
+        draft=row.draft,
+        error=row.error,
+        stale=row.ticket_version != ticket.version,
+        finished_at=row.finished_at,
+    )
+
+
+@router.get("/{ticket_id}/assist")
+def get_assist(ticket_id: uuid.UUID, db: DbDep, scope: ScopeDep) -> AssistOut:
+    ticket = _load(db, scope, ticket_id)
+    return _assist_out(ticket, db.get(TicketAssist, ticket.id))
+
+
+@router.post("/{ticket_id}/assist", status_code=status.HTTP_202_ACCEPTED)
+def request_assist(ticket_id: uuid.UUID, request: Request, db: DbDep, scope: ScopeDep) -> AssistOut:
+    """Asks the local model for a summary and a draft reply; the worker fills it in."""
+    if not ai.enabled():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="دستیار هوش مصنوعی فعال نیست.")
+    ticket = _load(db, scope, ticket_id)
+    row = assist.request(db, ticket, scope.user.id)
+    audit(db, "ticket.assist", scope.user.id, "ticket", ticket.id, None, client_ip(request))
+    db.commit()
+    return _assist_out(ticket, row)

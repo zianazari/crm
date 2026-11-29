@@ -28,7 +28,7 @@ Dark theme:
 - **Activities**: day, week and month calendar, notes and a follow-up timeline on every record.
 - **Overview and reports**: sales, receipts, pipeline by stage, source and team performance, each with a table view.
 - **Campaigns** by SMS and email: chosen or filtered audiences, count and cost preview, test send, scheduling, throttled delivery within allowed hours, per-recipient results, suppression list and an unsubscribe link in every message.
-- **Customer portal** (`/portal`): customers open and follow support tickets. Staff answer them in **Tickets** with public replies, internal notes, status and assignment.
+- **Customer portal** (`/portal`): customers open and follow support tickets. Staff answer them in **Tickets** with public replies, internal notes, status and assignment. An optional **reply assistant** on a self-hosted model summarizes the conversation and drafts a reply that staff edit before sending.
 - **Booking**: working hours, meeting types and time off per staff member; a link with free slots sent from the customer record; a booking page (`/book/...`) confirmed by one-time code; reschedule or cancel from the link or the portal.
 - **Automation** with a visual builder, six templates, dry run, versioning and run history. Automatic SMS and email go only to contacts who have given consent.
 - **Finance team queue**: automations add work to a queue; a member takes it or a manager assigns it.
@@ -119,6 +119,8 @@ The response to a code request is the same whether or not the account exists. Wr
 
 **Booking.** A staff member sends a booking link from a customer record. The public page lists free slots computed from working hours, meeting types, time off and existing activities. The visitor confirms with a one-time code (audience `booking`); the API then creates the meeting under a per-calendar advisory lock, and the database's exclusion constraint guarantees no double booking even across API instances.
 
+**Ticket assistant (optional).** Staff press «خلاصه و پیش‌نویس» on a ticket; the API stores a pending request in `ticket_assists`. The worker's assist loop claims it, reads the conversation, calls the self-hosted model (Ollama API, JSON-schema output) outside any database transaction and stores a summary and a draft. The page polls until it is ready; «استفاده در پاسخ» copies the draft into the reply box. The model never writes to the ticket or the customer, customer text is passed as data rather than instructions, and a suggestion is marked out of date when new messages arrive. It is off unless `CRM_AI_URL` is set.
+
 **Reminders and digest.** The scheduler loop turns due activities into in-app notifications and builds each user's daily digest; the web app polls for new notifications.
 
 ## Repository layout
@@ -164,6 +166,20 @@ To fill the app with demo data like the screenshots (development and staging onl
 uv run python -m app.cli seed-demo          # once
 uv run python -m app.cli seed-demo --reset  # wipe business data (users and settings stay) and reseed
 ```
+
+### Ticket assistant (optional)
+
+Runs on a model you host, so customer conversations never leave your servers:
+
+```bash
+docker compose --profile ai up -d ollama          # or a native Ollama install
+docker compose exec ollama ollama pull qwen2.5:7b-instruct
+# in apps/api/.env, for the API and the worker:
+CRM_AI_URL=http://localhost:11434
+CRM_AI_MODEL=qwen2.5:7b-instruct
+```
+
+A 7B model needs about 8 GB of RAM and is much faster with a GPU or Apple silicon. Small models (1–3B) run anywhere but write noticeably weaker Persian.
 
 ### SMS and email in development
 

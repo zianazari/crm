@@ -24,6 +24,7 @@ from app.modules.messaging import broker
 from app.modules.messaging.providers import build_providers
 from app.modules.messaging.service import Result, process
 from app.modules.notifications import scheduler
+from app.modules.tickets import assist
 
 logger = logging.getLogger("crm.worker")
 stopping = threading.Event()
@@ -79,6 +80,19 @@ def campaign_loop() -> None:
         stopping.wait(5)
 
 
+def assist_loop() -> None:
+    """Ticket summaries and draft replies from the local model, one at a time."""
+    while not stopping.is_set():
+        try:
+            with SessionLocal() as db:
+                busy = assist.tick(db)
+        except SQLAlchemyError:
+            logger.exception("Ticket assist tick failed; retrying")
+            busy = False
+        if not busy:
+            stopping.wait(2)
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -96,6 +110,8 @@ def main() -> None:
     threading.Thread(target=scheduler_loop, daemon=True, name="scheduler").start()
     threading.Thread(target=automation_loop, daemon=True, name="automation").start()
     threading.Thread(target=campaign_loop, daemon=True, name="campaigns").start()
+    if settings.ai_url:
+        threading.Thread(target=assist_loop, daemon=True, name="assist").start()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
