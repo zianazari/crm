@@ -45,6 +45,16 @@ echo "ADMIN_HASH=${HASH//\$/\$\$}" >> .env
 gcloud auth configure-docker "${REPO%%/*}" --quiet
 docker compose --env-file .env pull
 docker compose --env-file .env up -d --remove-orphans
+# A changed Caddyfile is a bind mount: Compose does not restart Caddy for it.
+docker compose --env-file .env exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
+
+# Search by meaning: fetch the embedding model once (kept in the ollama-data volume).
+EMBED_MODEL=$(grep '^CRM_EMBED_MODEL=' .env | cut -d= -f2- || true)
+if [ -n "$EMBED_MODEL" ]; then
+  for _ in $(seq 30); do docker compose --env-file .env exec -T ollama ollama list >/dev/null 2>&1 && break; sleep 2; done
+  docker compose --env-file .env exec -T ollama ollama pull "$EMBED_MODEL" \
+    || echo "Could not pull $EMBED_MODEL; search stays lexical until the next boot" >&2
+fi
 
 # Daily database backup to Cloud Storage at 02:30 (the bucket deletes old ones).
 BUCKET=$(meta crm-backups)

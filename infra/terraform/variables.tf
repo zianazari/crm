@@ -64,3 +64,9 @@ variable "admin_cidrs" {
   description = "Who may reach the admin ports (API 8000, RabbitMQ 15672/5672, Mailpit 8025, SMS simulator 8030, Postgres 5432, Redis 6379)."
   type        = list(string)
 }
+
+variable "semantic_search" {
+  description = "Run an embedding model (Ollama, bge-m3, about 2 GB of RAM on CPU) for search by meaning."
+  type        = bool
+  default     = false
+}
