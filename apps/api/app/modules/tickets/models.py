@@ -88,3 +88,39 @@ class TicketMessage(UUIDPrimaryKey, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     author_user: Mapped[User | None] = relationship(lazy="joined")
+
+
+class AssistStatus(enum.StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class TicketAssist(Base):
+    """The local model's latest summary and draft reply for a ticket (one row per ticket).
+
+    Only a suggestion for staff: nothing here is ever sent to the customer unless a staff
+    member copies it into a reply. ``ticket_version`` is the ticket's version when the
+    request was made, so the UI can tell the suggestion is out of date.
+    """
+
+    __tablename__ = "ticket_assists"
+
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[AssistStatus] = mapped_column(_enum(AssistStatus, "assist_status"), index=True)
+    ticket_version: Mapped[int]
+    requested_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    summary: Mapped[str | None] = mapped_column(Text)
+    draft: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(String(300))
+    model: Mapped[str | None] = mapped_column(String(100))
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

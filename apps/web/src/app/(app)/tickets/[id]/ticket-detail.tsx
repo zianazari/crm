@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Lock, MessageSquare, Send, UserRoundCheck } from "lucide-react";
+import { Copy, Loader2, Lock, MessageSquare, RefreshCw, Send, Sparkles, UserRoundCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Field, InfoRow, Owner } from "@/components/crm/bits";
@@ -26,11 +26,13 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { formatCode, formatDateTime } from "@/lib/format";
 import type { TicketStatus } from "@/lib/portal";
 import { useAssignableUsers } from "@/lib/queries";
-import type { TicketDetail as Detail } from "@/lib/tickets";
+import type { TicketAssist, TicketDetail as Detail } from "@/lib/tickets";
 import { cn } from "@/lib/utils";
 
 export function TicketDetail({ id }: { id: string }) {
   const queryClient = useQueryClient();
+  const [internal, setInternal] = useState(false);
+  const [body, setBody] = useState("");
   const { data: ticket, error } = useQuery({
     queryKey: ["tickets", id],
     queryFn: () => apiFetch<Detail>(`/tickets/${id}`),
@@ -100,8 +102,18 @@ export function TicketDetail({ id }: { id: string }) {
               </li>
             ))}
           </ol>
-          <ReplyBox ticket={ticket} onSaved={accept} />
+          <ReplyBox ticket={ticket} onSaved={accept} internal={internal} setInternal={setInternal} body={body} setBody={setBody} />
         </div>
+        <div className="space-y-4">
+        <AssistCard
+          ticketId={ticket.id}
+          version={ticket.version}
+          onUse={(draft) => {
+            setInternal(false);
+            setBody(draft);
+            document.getElementById("ticket-reply")?.focus();
+          }}
+        />
         <Card className="h-fit">
           <CardHeader>
             <CardTitle>جزئیات</CardTitle>
@@ -122,14 +134,27 @@ export function TicketDetail({ id }: { id: string }) {
             {ticket.can_manage ? <AssignDialog ticket={ticket} onSaved={accept} /> : null}
           </CardContent>
         </Card>
+        </div>
       </div>
     </>
   );
 }
 
-function ReplyBox({ ticket, onSaved }: { ticket: Detail; onSaved: (t: Detail) => void }) {
-  const [internal, setInternal] = useState(false);
-  const [body, setBody] = useState("");
+function ReplyBox({
+  ticket,
+  onSaved,
+  internal,
+  setInternal,
+  body,
+  setBody,
+}: {
+  ticket: Detail;
+  onSaved: (t: Detail) => void;
+  internal: boolean;
+  setInternal: (v: boolean) => void;
+  body: string;
+  setBody: (v: string) => void;
+}) {
   const [status, setStatus] = useState<TicketStatus | "">("");
   const [pending, setPending] = useState(false);
 
@@ -174,6 +199,7 @@ function ReplyBox({ ticket, onSaved }: { ticket: Detail; onSaved: (t: Detail) =>
           ))}
         </div>
         <Textarea
+          id="ticket-reply"
           aria-label={internal ? "یادداشت داخلی" : "پاسخ به مشتری"}
           rows={4}
           maxLength={5000}
@@ -254,5 +280,82 @@ function AssignDialog({ ticket, onSaved }: { ticket: Detail; onSaved: (t: Detail
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Summary and draft reply from the self-hosted model. Only a suggestion: «استفاده در پاسخ»
+ * copies the draft into the reply box, where staff edit it and send it themselves.
+ */
+function AssistCard({ ticketId, version, onUse }: { ticketId: string; version: number; onUse: (draft: string) => void }) {
+  const queryClient = useQueryClient();
+  const key = ["tickets", ticketId, "assist", version];
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => apiFetch<TicketAssist>(`/tickets/${ticketId}/assist`),
+    refetchInterval: (q) => (q.state.data?.status === "pending" || q.state.data?.status === "running" ? 2000 : false),
+  });
+  const [asking, setAsking] = useState(false);
+
+  if (!data?.enabled) return null;
+  const working = data.status === "pending" || data.status === "running";
+
+  async function ask() {
+    setAsking(true);
+    try {
+      queryClient.setQueryData(key, await apiFetch<TicketAssist>(`/tickets/${ticketId}/assist`, { method: "POST" }));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "درخواست انجام نشد.");
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  return (
+    <Card className="h-fit" aria-busy={working}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="size-5 text-primary" aria-hidden />
+          دستیار پاسخ
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {working ? (
+          <p className="flex items-center gap-2 text-muted-foreground" role="status">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            مدل در حال خواندن گفت‌وگو است…
+          </p>
+        ) : data.status === "failed" ? (
+          <p className="text-destructive" role="alert">
+            {data.error ?? "ساخت پیشنهاد انجام نشد."}
+          </p>
+        ) : data.status === "ready" ? (
+          <>
+            {data.stale ? <p className="rounded-md bg-amber-50 px-2 py-1 text-amber-900">پس از این پیشنهاد پیام تازه‌ای ثبت شده است.</p> : null}
+            <div>
+              <p className="mb-1 font-medium">خلاصه</p>
+              <p className="leading-7 whitespace-pre-wrap text-muted-foreground">{data.summary}</p>
+            </div>
+            <div>
+              <p className="mb-1 font-medium">پیش‌نویس پاسخ</p>
+              <p className="rounded-lg bg-muted px-3 py-2 leading-7 whitespace-pre-wrap">{data.draft}</p>
+            </div>
+            <Button size="sm" className="w-full" onClick={() => data.draft && onUse(data.draft)}>
+              <Copy aria-hidden />
+              استفاده در پاسخ
+            </Button>
+            <p className="text-xs text-muted-foreground">پیش‌نویس ماشینی است؛ پیش از ارسال بخوانید و اصلاح کنید.</p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">خلاصه گفت‌وگو و پیش‌نویس پاسخ با مدل محلی؛ داده از سرور خارج نمی‌شود.</p>
+        )}
+        {!working ? (
+          <Button variant="outline" size="sm" className="w-full" onClick={() => void ask()} disabled={asking}>
+            {asking ? <Loader2 className="animate-spin" aria-hidden /> : data.status ? <RefreshCw aria-hidden /> : <Sparkles aria-hidden />}
+            {data.status ? "ساخت دوباره" : "خلاصه و پیش‌نویس"}
+          </Button>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }

@@ -60,5 +60,18 @@ services:
     ports:
       - "127.0.0.1:${CRM_SMS_SINK_PORT:-8030}:8030"
 
+  # Optional local language model for the ticket assistant:
+  #   docker compose --profile ai up -d ollama
+  #   docker compose exec ollama ollama pull qwen2.5:7b-instruct
+  # then set CRM_AI_URL=http://localhost:11434 for the API and the worker.
+  ollama:
+    image: ollama/ollama:0.12.3
+    profiles: ["ai"]
+    ports:
+      - "127.0.0.1:${CRM_OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
 volumes:
+  ollama-data:
   postgres-data:

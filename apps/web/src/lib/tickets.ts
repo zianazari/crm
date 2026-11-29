@@ -38,3 +38,13 @@ export type PortalAccess = {
   created_at: string;
   last_login_at: string | null;
 };
+
+export type TicketAssist = {
+  enabled: boolean;
+  status: "pending" | "running" | "ready" | "failed" | null;
+  summary: string | null;
+  draft: string | null;
+  error: string | null;
+  stale: boolean;
+  finished_at: string | null;
+};

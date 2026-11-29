@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     # worker never consumes test messages.
     queue_namespace: str = ""
     provider_timeout_seconds: float = 10
+    # Local language model (Ollama API) for ticket summaries and draft replies. Unset
+    # means the assistant is off. Customer data never leaves this address, so it must be
+    # a model you host yourself.
+    ai_url: str | None = None
+    ai_model: str = "qwen2.5:7b-instruct"
+    ai_timeout_seconds: float = 180
 
     @property
     def is_development(self) -> bool:
