@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { DuplicateAlert } from "@/components/crm/duplicate-alert";
+import { SimilarRecords } from "@/components/crm/similar-records";
 import { Field } from "@/components/crm/bits";
 import { TagPicker } from "@/components/crm/tag-picker";
 import { Button } from "@/components/ui/button";
@@ -138,6 +139,7 @@ export function LeadFormDialog({ lead, trigger }: { lead?: LeadFull; trigger: Re
               value={values.full_name}
               onChange={(e) => set("full_name", e.target.value)}
             />
+            <SimilarRecords kind="person" name={values.full_name} excludeId={lead?.id} />
           </Field>
           <Field label="موبایل" htmlFor="lead-mobile">
             <Input

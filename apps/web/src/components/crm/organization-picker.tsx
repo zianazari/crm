@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { useOrganizations } from "@/lib/queries";
+import { useSimilar } from "@/lib/search";
 import type { Organization, Ref } from "@/lib/types";
 
 /** Pick an existing organization by name, or create it on the spot. */
@@ -23,6 +24,9 @@ export function OrganizationPicker({
   const { data } = useOrganizations(query.trim());
   const results = query.trim() ? (data?.items ?? []) : [];
   const exact = results.some((o) => o.name === query.trim());
+  // «راهبردنوین» should offer «شرکت راهبرد نوین» before creating a second one.
+  const { data: similar = [] } = useSimilar("organization", query);
+  const alike = query.trim() ? similar.filter((s) => !results.some((o) => o.id === s.id)) : [];
 
   async function create() {
     const organization = await apiFetch<Organization>("/organizations", {
@@ -69,6 +73,21 @@ export function OrganizationPicker({
                 className="w-full rounded-md px-2 py-1.5 text-start hover:bg-muted"
               >
                 {o.name}
+              </button>
+            </li>
+          ))}
+          {alike.map((o) => (
+            <li key={o.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({ id: o.id, name: o.full_name });
+                  setQuery("");
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted"
+              >
+                {o.full_name}
+                <span className="text-xs text-muted-foreground">نام مشابه</span>
               </button>
             </li>
           ))}

@@ -55,6 +55,7 @@ def _clean_state() -> Iterator[None]:
             text(
                 "TRUNCATE auth_sessions, users, teams, tags, activities, notes, audit_log, "
                 "notifications, automation_events, automation_rules, team_tasks, campaigns, "
+                "search_documents, "
                 "suppressions, messaging_policy, message_templates CASCADE"
             )
         )

@@ -49,7 +49,7 @@ services:
       migrate: { condition: service_completed_successfully }
 
   postgres:
-    image: postgres:17-alpine
+    image: ${IMAGE_REPO}/postgres:${IMAGE_TAG}  # postgres:17-alpine + pgvector
     restart: unless-stopped
     ports: ["5432:5432"]
     environment:

@@ -30,6 +30,7 @@ from app.modules.portal import access as portal_access
 from app.modules.portal import auth as portal_auth
 from app.modules.reports import router as reports
 from app.modules.sales import deals, stages
+from app.modules.search import router as search
 from app.modules.tickets import portal as portal_tickets
 from app.modules.tickets import router as tickets
 
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
         notifications,
         automation,
         campaigns,
+        search,
     ):
         app.include_router(module.router)
     app.include_router(campaigns.suppressions)

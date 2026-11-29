@@ -42,7 +42,8 @@ jobs:
         working-directory: apps/api
     services:
       postgres:
-        image: postgres:17-alpine
+        # pgvector on Debian; production builds the same extension on Alpine (tools/postgres)
+        image: pgvector/pgvector:0.8.0-pg17
         env:
           POSTGRES_USER: crm
           POSTGRES_PASSWORD: crm

@@ -24,6 +24,7 @@ from app.modules.messaging import broker
 from app.modules.messaging.providers import build_providers
 from app.modules.messaging.service import Result, process
 from app.modules.notifications import scheduler
+from app.modules.search import indexer
 from app.modules.tickets import assist
 
 logger = logging.getLogger("crm.worker")
@@ -93,6 +94,23 @@ def assist_loop() -> None:
             stopping.wait(2)
 
 
+def search_loop() -> None:
+    """Keeps the search index in step with records and fills in embeddings."""
+    last_sweep = 0.0
+    while not stopping.is_set():
+        busy = False
+        try:
+            with SessionLocal() as db:
+                busy = indexer.tick(db)
+                if time.monotonic() - last_sweep > 60:
+                    indexer.sweep(db)
+                    last_sweep = time.monotonic()
+        except SQLAlchemyError:
+            logger.exception("Search index tick failed; retrying")
+        if not busy:
+            stopping.wait(3)
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -110,6 +128,7 @@ def main() -> None:
     threading.Thread(target=scheduler_loop, daemon=True, name="scheduler").start()
     threading.Thread(target=automation_loop, daemon=True, name="automation").start()
     threading.Thread(target=campaign_loop, daemon=True, name="campaigns").start()
+    threading.Thread(target=search_loop, daemon=True, name="search").start()
     if settings.ai_url:
         threading.Thread(target=assist_loop, daemon=True, name="assist").start()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
